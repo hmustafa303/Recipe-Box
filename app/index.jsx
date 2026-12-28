@@ -1,29 +1,41 @@
 import { useRouter } from "expo-router";
 import { collection, deleteDoc, doc, onSnapshot, updateDoc } from "firebase/firestore";
-import React, { useEffect, useState } from "react";
-import { Alert, FlatList, Platform, SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, FlatList, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { MaterialIcons as Icon } from "@expo/vector-icons";
-import Header from "../components/Header";
+import AppButton from "../components/AppButton";
+import AppTextField from "../components/AppTextField";
+import Header from "../components/Header.jsx";
 import RecipeItem from "../components/RecipeItem";
+import ScreenContainer from "../components/ScreenContainer";
+import ScreenState from "../components/ScreenState";
 import { db } from "../config/firebase";
-import { COLORS } from "../styles/colors";
+import { COLORS, SPACING } from "../styles/colors";
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const [recipes, setRecipes] = useState([]);
   const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const columnCount = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
 
-  // Fetch recipes from Firestore
   useEffect(() => {
+    setLoading(true);
+    setLoadError(false);
     const unsubscribe = onSnapshot(collection(db, "recipes"), (snapshot) => {
-      const data = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+      const data = snapshot.docs.map((recipeDoc) => ({ id: recipeDoc.id, ...recipeDoc.data() }));
       setRecipes(data.sort((a, b) => getTimestamp(b.created_at) - getTimestamp(a.created_at)));
+      setLoading(false);
     }, (error) => {
       console.error("Unable to load recipes", error);
-      Alert.alert("Load failed", "Could not load recipes. Check your connection and Firestore rules.");
+      setLoadError(true);
+      setLoading(false);
     });
     return () => unsubscribe();
-  }, []);
+  }, [retryCount]);
 
   const handleDelete = async (id) => {
     try {
@@ -67,41 +79,86 @@ export default function HomeScreen() {
   });
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
+    <ScreenContainer>
       <Header recipeCount={recipes.length} />
 
-      <View style={styles.searchContainer}>
-        <Icon name="search" size={22} color={COLORS.textSecondary} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search recipes..."
+      <View style={[styles.toolbar, width < 560 && styles.toolbarStacked]}>
+        <AppTextField
+          icon="search"
           value={search}
           onChangeText={setSearch}
+          placeholder="Search recipes, ingredients, categories..."
+          autoCapitalize="none"
+          style={styles.search}
+          returnKeyType="search"
+        />
+        <AppButton
+          label="Add recipe"
+          icon="add"
+          onPress={() => router.push("/screens/RecipeFormScreen?mode=add")}
+          style={width < 560 ? styles.addButtonStacked : styles.addButton}
         />
       </View>
 
-      <TouchableOpacity
-        style={styles.addBtn}
-        onPress={() => router.push("/screens/RecipeFormScreen?mode=add")}
-      >
-        <Text style={styles.addBtnText}>+ Add New Recipe</Text>
-      </TouchableOpacity>
+      <View style={styles.sectionHeading}>
+        <View>
+          <Text style={styles.sectionTitle}>Your collection</Text>
+          <Text style={styles.sectionSubtitle}>
+            {loading ? "Looking for your recipes..." : `${filtered.length} ${filtered.length === 1 ? "recipe" : "recipes"}${normalizedSearch ? " found" : ""}`}
+          </Text>
+        </View>
+        <View style={styles.sectionIcon}>
+          <Icon name="restaurant" size={19} color={COLORS.secondary} />
+        </View>
+      </View>
 
-      <FlatList
-        data={filtered}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <RecipeItem
-            recipe={item}
-            onEdit={() => router.push({ pathname: "/screens/RecipeFormScreen", params: { mode: "edit", recipeId: item.id } })}
-            onDelete={() => confirmDelete(item)}
-            onView={() => router.push({ pathname: "/screens/RecipeDetailsScreen", params: { recipeId: item.id } })}
-            onToggleFavorite={() => toggleFavorite(item)}
-          />
-        )}
-        contentContainerStyle={{ padding: 20 }}
-      />
-    </SafeAreaView>
+      {loading ? (
+        <ScreenState kind="loading" title="Loading your recipes" message="Your collection will be ready in a moment." />
+      ) : loadError ? (
+        <ScreenState
+          kind="error"
+          title="Recipes could not be loaded"
+          message="Check your connection and Firebase settings, then try again."
+          actionLabel="Try again"
+          onAction={() => setRetryCount((count) => count + 1)}
+        />
+      ) : recipes.length === 0 ? (
+        <ScreenState
+          title="Your recipe box is empty"
+          message="Add a recipe you love and it will be saved here."
+          actionLabel="Add your first recipe"
+          onAction={() => router.push("/screens/RecipeFormScreen?mode=add")}
+        />
+      ) : filtered.length === 0 ? (
+        <ScreenState
+          title="No matching recipes"
+          message="Try another name, ingredient, or category."
+          icon="search-off"
+          actionLabel="Clear search"
+          onAction={() => setSearch("")}
+        />
+      ) : (
+        <FlatList
+          key={columnCount}
+          data={filtered}
+          numColumns={columnCount}
+          keyExtractor={(item) => item.id}
+          columnWrapperStyle={columnCount > 1 ? styles.gridRow : undefined}
+          renderItem={({ item }) => (
+            <RecipeItem
+              recipe={item}
+              grid={columnCount > 1}
+              onEdit={() => router.push({ pathname: "/screens/RecipeFormScreen", params: { mode: "edit", recipeId: item.id } })}
+              onDelete={() => confirmDelete(item)}
+              onView={() => router.push({ pathname: "/screens/RecipeDetailsScreen", params: { recipeId: item.id } })}
+              onToggleFavorite={() => toggleFavorite(item)}
+            />
+          )}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+    </ScreenContainer>
   );
 }
 
@@ -113,22 +170,15 @@ function getTimestamp(value) {
 }
 
 const styles = StyleSheet.create({
-  searchContainer: {
-    flexDirection: "row",
-    backgroundColor: COLORS.surface,
-    margin: 20,
-    padding: 10,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  searchInput: { flex: 1, marginLeft: 8 },
-  addBtn: {
-    backgroundColor: COLORS.primary,
-    marginHorizontal: 20,
-    padding: 14,
-    borderRadius: 12,
-    marginBottom: 10,
-    alignItems: "center",
-  },
-  addBtnText: { color: COLORS.surface, fontWeight: "600", fontSize: 16 },
+  toolbar: { flexDirection: "row", alignItems: "flex-end", gap: SPACING.md, marginBottom: SPACING.xl },
+  toolbarStacked: { flexDirection: "column", alignItems: "stretch" },
+  search: { flex: 1 },
+  addButton: { minWidth: 150 },
+  addButtonStacked: { width: "100%" },
+  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: SPACING.md },
+  sectionTitle: { color: COLORS.textPrimary, fontSize: 20, fontWeight: "800" },
+  sectionSubtitle: { color: COLORS.textSecondary, fontSize: 13, marginTop: 3 },
+  sectionIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.surface, alignItems: "center", justifyContent: "center" },
+  listContent: { paddingBottom: SPACING.xxl },
+  gridRow: { gap: SPACING.md, marginBottom: SPACING.md },
 });

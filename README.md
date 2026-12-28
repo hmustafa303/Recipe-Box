@@ -9,6 +9,7 @@ Recipe Box is a cross-platform recipe manager built with React Native and Expo. 
 - Mark and unmark favorites.
 - Search recipe names, descriptions, categories, and ingredients while Firestore updates the list in real time.
 - Validate required recipe name and at least one ingredient.
+- Responsive recipe list: one column on mobile, two columns on tablet, and three columns on wide screens.
 
 ## Requirements
 
@@ -20,7 +21,7 @@ Recipe Box is a cross-platform recipe manager built with React Native and Expo. 
 ## Run locally
 
 1. Copy `.env.example` to `.env.local`.
-2. Fill the `EXPO_PUBLIC_FIREBASE_*` entries from Firebase Console → Project settings → General → Your apps → Firebase SDK setup.
+2. Fill the `EXPO_PUBLIC_FIREBASE_*` entries from Firebase Console > Project settings > General > Your apps > Firebase SDK setup.
 3. Install dependencies and start Expo:
 
 ```bash
@@ -59,8 +60,12 @@ app/
   screens/RecipeFormScreen.jsx      Create/edit recipe form
   screens/RecipeDetailsScreen.jsx   Recipe detail view
 components/                         Header and recipe list item
+  AppButton.jsx                     Shared accessible button variants
+  AppTextField.jsx                  Shared labeled input and error treatment
+  ScreenContainer.jsx               Responsive centered page frame
+  ScreenState.jsx                   Loading, empty, and error states
 config/firebase.js                  Firebase app and Firestore initialization
-styles/colors.js                    Shared color palette
+styles/colors.js                    Shared colors, spacing, radii, and type scale
 assets/images/                      Expo app icons and splash assets
 docs/PROJECT.md                     Architecture, setup, and known limitations
 ```
