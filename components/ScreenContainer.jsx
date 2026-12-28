@@ -7,7 +7,7 @@ export default function ScreenContainer({ children, style, contentStyle }) {
 
   return (
     <SafeAreaView style={[styles.safeArea, style]}>
-      <View style={[styles.content, { paddingHorizontal: horizontalPadding }, contentStyle]}>
+      <View style={[styles.content, { width: Math.max(0, width - horizontalPadding * 2) }, contentStyle]}>
         {children}
       </View>
     </SafeAreaView>
@@ -16,5 +16,5 @@ export default function ScreenContainer({ children, style, contentStyle }) {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.background },
-  content: { flex: 1, width: "100%", maxWidth: 1240, alignSelf: "center" },
+  content: { flex: 1, maxWidth: 1240, alignSelf: "center", boxSizing: "border-box" },
 });

@@ -46,12 +46,17 @@ export default function AppButton({
 const styles = StyleSheet.create({
   button: {
     minHeight: 48,
-    borderRadius: RADII.md,
+    borderRadius: RADII.lg,
     paddingHorizontal: SPACING.lg,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: SPACING.sm,
+    shadowColor: COLORS.primary,
+    shadowOpacity: 0.13,
+    shadowRadius: 9,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   outline: { borderWidth: 1, borderColor: COLORS.border },
   disabled: { opacity: 0.58 },

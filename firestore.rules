@@ -1,0 +1,43 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownsRecipe() {
+      return signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function hasValidRecipeFields() {
+      return request.resource.data.recipe_name is string
+        && request.resource.data.recipe_name.size() > 0
+        && request.resource.data.description is string
+        && request.resource.data.ingredients is list
+        && request.resource.data.favorite is bool
+        && request.resource.data.category is string
+        && request.resource.data.cuisine is string
+        && request.resource.data.difficulty_level is string
+        && (request.resource.data.preparation_time is int || request.resource.data.preparation_time is float)
+        && (request.resource.data.cooking_time is int || request.resource.data.cooking_time is float)
+        && (request.resource.data.servings is int || request.resource.data.servings is float)
+        && request.resource.data.created_at is timestamp
+        && request.resource.data.updated_at is timestamp;
+    }
+
+    match /recipes/{recipeId} {
+      allow get, list: if ownsRecipe();
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && hasValidRecipeFields();
+
+      allow update: if ownsRecipe()
+        && request.resource.data.ownerId == resource.data.ownerId
+        && hasValidRecipeFields();
+
+      allow delete: if ownsRecipe();
+    }
+  }
+}

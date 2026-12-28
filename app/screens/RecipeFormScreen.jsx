@@ -18,13 +18,14 @@ import AppButton from "../../components/AppButton";
 import AppTextField from "../../components/AppTextField";
 import ScreenContainer from "../../components/ScreenContainer";
 import ScreenState from "../../components/ScreenState";
+import { useAuth } from "../../components/AuthProvider";
 import { db } from "../../config/firebase";
 import { COLORS, RADII, SPACING, TYPE } from "../../styles/colors";
 
 const EMPTY_FORM = {
   recipe_name: "",
   description: "",
-  ingredients: "",
+  ingredients: [""],
   favorite: false,
   category: "",
   cuisine: "",
@@ -36,17 +37,32 @@ const EMPTY_FORM = {
 
 export default function RecipeFormScreen() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const { width } = useWindowDimensions();
   const { mode, recipeId } = useLocalSearchParams();
   const isEditing = mode === "edit";
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
-  const [loadingRecipe, setLoadingRecipe] = useState(isEditing);
+  const [loadingRecipe, setLoadingRecipe] = useState(isEditing && Boolean(recipeId));
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!isEditing || !recipeId) return;
+    if (authLoading) return;
+    if (!user) {
+      setLoadingRecipe(false);
+      router.replace("/auth");
+      return;
+    }
+    if (!isEditing) {
+      setLoadingRecipe(false);
+      return;
+    }
+    if (!recipeId) {
+      setLoadError(true);
+      setLoadingRecipe(false);
+      return;
+    }
     let active = true;
     setLoadingRecipe(true);
     setLoadError(false);
@@ -64,7 +80,9 @@ export default function RecipeFormScreen() {
         ...EMPTY_FORM,
         recipe_name: data.recipe_name || "",
         description: data.description || "",
-        ingredients: Array.isArray(data.ingredients) ? data.ingredients.join(", ") : "",
+        ingredients: Array.isArray(data.ingredients) && data.ingredients.length > 0
+          ? data.ingredients.map((ingredient) => String(ingredient))
+          : [""],
         favorite: Boolean(data.favorite),
         category: data.category || "",
         cuisine: data.cuisine || "",
@@ -84,7 +102,7 @@ export default function RecipeFormScreen() {
       }
     });
     return () => { active = false; };
-  }, [isEditing, recipeId]);
+  }, [authLoading, isEditing, recipeId, router, user]);
 
   const handleChange = (key, value) => {
     const nextValue = ["preparation_time", "cooking_time", "servings"].includes(key)
@@ -94,11 +112,33 @@ export default function RecipeFormScreen() {
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }));
   };
 
+  const handleIngredientChange = (index, value) => {
+    setForm((current) => ({
+      ...current,
+      ingredients: current.ingredients.map((ingredient, ingredientIndex) => ingredientIndex === index ? value : ingredient),
+    }));
+    if (value.trim() && errors.ingredients) setErrors((current) => ({ ...current, ingredients: undefined }));
+  };
+
+  const addIngredient = () => setForm((current) => ({ ...current, ingredients: [...current.ingredients, ""] }));
+
+  const removeIngredient = (index) => {
+    setForm((current) => {
+      const ingredients = current.ingredients.filter((_, ingredientIndex) => ingredientIndex !== index);
+      return { ...current, ingredients: ingredients.length > 0 ? ingredients : [""] };
+    });
+  };
+
   const handleSave = async () => {
-    const ingredients = form.ingredients.split(",").map((item) => item.trim()).filter(Boolean);
+    const ingredients = form.ingredients.map((item) => item.trim()).filter(Boolean);
     const nextErrors = {};
     if (!form.recipe_name.trim()) nextErrors.recipe_name = "Enter a recipe name.";
     if (ingredients.length === 0) nextErrors.ingredients = "Add at least one ingredient.";
+    for (const field of ["preparation_time", "cooking_time"]) {
+      if (form[field] && !Number.isSafeInteger(Number(form[field]))) nextErrors[field] = "Enter a valid whole number.";
+    }
+    if (form.servings && Number(form.servings) < 1) nextErrors.servings = "Servings must be at least 1.";
+    if (form.servings && !Number.isSafeInteger(Number(form.servings))) nextErrors.servings = "Enter a valid whole number.";
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
@@ -123,7 +163,7 @@ export default function RecipeFormScreen() {
       if (isEditing) {
         await updateDoc(doc(db, "recipes", recipeId), payload);
       } else {
-        await addDoc(collection(db, "recipes"), { ...payload, created_at: serverTimestamp() });
+        await addDoc(collection(db, "recipes"), { ...payload, ownerId: user.uid, created_at: serverTimestamp() });
       }
       router.back();
     } catch (error) {
@@ -134,7 +174,7 @@ export default function RecipeFormScreen() {
     }
   };
 
-  if (loadingRecipe) {
+  if (authLoading || !user || loadingRecipe) {
     return (
       <ScreenContainer>
         <ScreenState kind="loading" title="Loading recipe" message="Getting the recipe ready to edit." />
@@ -190,15 +230,42 @@ export default function RecipeFormScreen() {
                 multiline
                 style={styles.fieldGap}
               />
-              <AppTextField
-                label="Ingredients *"
-                placeholder="Enter ingredients, separated by commas"
-                value={form.ingredients}
-                onChangeText={(value) => handleChange("ingredients", value)}
-                error={errors.ingredients}
-                multiline
-                style={styles.fieldGap}
-              />
+              <View style={[styles.ingredientSection, styles.fieldGap]}>
+                <View style={styles.ingredientHeading}>
+                  <View>
+                    <Text style={styles.ingredientTitle}>Ingredients *</Text>
+                    <Text style={styles.ingredientHint}>Add one ingredient per line.</Text>
+                  </View>
+                  <View style={styles.ingredientCount}>
+                    <Text style={styles.ingredientCountText}>{form.ingredients.filter((item) => item.trim()).length}</Text>
+                  </View>
+                </View>
+                <View style={styles.ingredientRows}>
+                  {form.ingredients.map((ingredient, index) => (
+                    <View key={`ingredient-${index}`} style={styles.ingredientInputRow}>
+                      <AppTextField
+                        label={`Ingredient ${index + 1}${index === 0 ? " *" : ""}`}
+                        placeholder={index === 0 ? "e.g. 2 cups flour" : "Add another ingredient"}
+                        value={ingredient}
+                        onChangeText={(value) => handleIngredientChange(index, value)}
+                        error={index === 0 ? errors.ingredients : undefined}
+                        style={styles.ingredientInput}
+                      />
+                      {form.ingredients.length > 1 ? (
+                        <TouchableOpacity
+                          onPress={() => removeIngredient(index)}
+                          style={styles.removeIngredient}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ingredient ${index + 1}`}
+                        >
+                          <Icon name="remove-circle-outline" size={22} color={COLORS.error} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+                <AppButton label="Add ingredient" icon="add" variant="outline" onPress={addIngredient} style={styles.addIngredientButton} />
+              </View>
 
               <View style={styles.favoriteRow}>
                 <View style={styles.favoriteCopy}>
@@ -223,11 +290,11 @@ export default function RecipeFormScreen() {
               </View>
               <View style={[styles.fieldRow, !wide && styles.fieldColumn]}>
                 <AppTextField label="Difficulty" placeholder="Easy, medium, hard" value={form.difficulty_level} onChangeText={(value) => handleChange("difficulty_level", value)} style={styles.rowField} />
-                <AppTextField label="Preparation time (min)" placeholder="0" value={form.preparation_time} onChangeText={(value) => handleChange("preparation_time", value)} keyboardType="number-pad" style={styles.rowField} />
+                <AppTextField label="Preparation time (min)" placeholder="0" value={form.preparation_time} onChangeText={(value) => handleChange("preparation_time", value)} error={errors.preparation_time} keyboardType="number-pad" style={styles.rowField} />
               </View>
               <View style={[styles.fieldRow, !wide && styles.fieldColumn]}>
-                <AppTextField label="Cooking time (min)" placeholder="0" value={form.cooking_time} onChangeText={(value) => handleChange("cooking_time", value)} keyboardType="number-pad" style={styles.rowField} />
-                <AppTextField label="Servings" placeholder="1" value={form.servings} onChangeText={(value) => handleChange("servings", value)} keyboardType="number-pad" style={styles.rowField} />
+                <AppTextField label="Cooking time (min)" placeholder="0" value={form.cooking_time} onChangeText={(value) => handleChange("cooking_time", value)} error={errors.cooking_time} keyboardType="number-pad" style={styles.rowField} />
+                <AppTextField label="Servings" placeholder="1" value={form.servings} onChangeText={(value) => handleChange("servings", value)} error={errors.servings} keyboardType="number-pad" style={styles.rowField} />
               </View>
             </View>
 
@@ -256,6 +323,17 @@ const styles = StyleSheet.create({
   closeButton: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surfaceMuted, alignItems: "center", justifyContent: "center" },
   fields: { gap: SPACING.lg },
   fieldGap: { marginTop: SPACING.lg },
+  ingredientSection: { gap: SPACING.md },
+  ingredientHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  ingredientTitle: { color: COLORS.textPrimary, fontSize: 14, fontWeight: "700" },
+  ingredientHint: { color: COLORS.textSecondary, fontSize: 12, marginTop: SPACING.xs },
+  ingredientCount: { minWidth: 30, height: 30, paddingHorizontal: SPACING.sm, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.surfaceMuted },
+  ingredientCountText: { color: COLORS.secondary, fontSize: 12, fontWeight: "800" },
+  ingredientRows: { gap: SPACING.md },
+  ingredientInputRow: { flexDirection: "row", alignItems: "flex-end", gap: SPACING.sm },
+  ingredientInput: { flex: 1, minWidth: 0 },
+  removeIngredient: { width: 42, height: 50, alignItems: "center", justifyContent: "center" },
+  addIngredientButton: { alignSelf: "flex-start" },
   favoriteRow: { minHeight: 70, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: 1, borderBottomWidth: 1, borderColor: COLORS.border, paddingVertical: SPACING.md },
   favoriteCopy: { flexDirection: "row", alignItems: "center", gap: SPACING.md },
   favoriteIcon: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.surfaceMuted },

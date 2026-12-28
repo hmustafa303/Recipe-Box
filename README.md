@@ -1,92 +1,91 @@
 # Recipe Box
 
-Recipe Box is a cross-platform recipe manager built with React Native and Expo. It supports Android, iOS, and web through Expo Router. Recipe data is stored in **Firebase Firestore**, so this is a frontend application connected to a managed cloud backend; this repository does not contain a separate Node/Express API or a self-hosted backend server.
+Recipe Box is a responsive recipe manager built with React Native, Expo Router, and Firebase. It supports Android, iOS, and web. The project has no custom Node/Express API: the client uses Firebase Authentication and Cloud Firestore directly.
 
 ## Features
 
-- Create and edit recipes with name, description, ingredients, category, cuisine, difficulty, preparation time, cooking time, and servings.
-- View recipe details and delete recipes after confirmation.
-- Mark and unmark favorites.
-- Search recipe names, descriptions, categories, and ingredients while Firestore updates the list in real time.
-- Validate required recipe name and at least one ingredient.
-- Responsive recipe list: one column on mobile, two columns on tablet, and three columns on wide screens.
+- Responsive welcome page with app introduction, sign-in, account creation, and guest entry.
+- Firebase email/password sign-up, sign-in, password reset request, and sign-out.
+- Anonymous guest sessions; linking a guest to email/password keeps its Firebase UID and recipe ownership.
+- Profile screen with account identity, sign-in method, email status, password reset, guest upgrade path, and confirmed sign-out.
+- Recipe create, read, update, delete, favourite toggle, live updates, search, category filters, and sorting.
+- Recipe fields: name, description, ingredients, favourite, category, cuisine, difficulty, preparation time, cooking time, and servings.
+- Owner-scoped recipe queries and Firestore rules. Every record has the authenticated user's ownerId.
+- Shared blush, berry, sage, and warm-neutral design tokens; mobile, tablet, and desktop layouts.
 
-## Requirements
+Google sign-in is implemented on web with Firebase popup authentication; the project owner confirmed a successful sign-in. Android/iOS Google sign-in is not implemented yet; it needs native OAuth configuration and a development build. See the Firebase setup guide.
 
-- Node.js compatible with Expo SDK 54 (Node 20.19+ is recommended).
-- npm.
-- A configured Firebase project with Cloud Firestore enabled and rules that allow the intended access.
-- For device development: Expo Go or a development build. Android Studio/Xcode are only needed for their respective native simulators/builds.
+## Technology
+
+| Area | Technology |
+| --- | --- |
+| Mobile and web UI | React Native 0.81, React Native Web |
+| App shell and routes | Expo SDK 54, Expo Router 6 |
+| Authentication | Firebase Authentication JS SDK (email/password, anonymous, web Google popup) |
+| Data | Cloud Firestore |
+| Native auth persistence | AsyncStorage through Firebase Auth |
+| Build profiles | EAS configuration in eas.json |
 
 ## Run locally
 
-1. Copy `.env.example` to `.env.local`.
-2. Fill the `EXPO_PUBLIC_FIREBASE_*` entries from Firebase Console > Project settings > General > Your apps > Firebase SDK setup.
-3. Install dependencies and start Expo:
+Requirements: Node.js 20.19 or newer, npm, and this repository's dependencies. For native device runs, use Expo Go for the current app or a development build when native-only modules are added.
 
-```bash
+~~~bash
 npm install
-npm start
-```
-
-Then use the Expo CLI prompts to open Android, iOS, or Expo Go. To launch the web target directly:
-
-```bash
 npm run web
-```
+~~~
 
-## Firebase backend
+Open http://localhost:8081. For the Expo developer menu and native targets:
 
-The Firebase web app configuration is read by [`config/firebase.js`](config/firebase.js) from `EXPO_PUBLIC_FIREBASE_*` environment variables. `.env.local` is ignored by Git; `.env.example` documents the required names. Expo public variables are included in client builds, so they are configuration, not secrets. Firestore security rules must enforce access. The client connects directly to the Firestore `recipes` collection; Firestore is the backend service (BaaS), and this repository has no custom API server, authentication flow, or server-side authorization layer. Configure Firestore security rules before using real data.
+~~~bash
+npm start
+npm run android
+npm run ios
+~~~
 
-Recipe documents use these fields:
+Create .env.local from .env.example and fill in the Firebase Web App configuration from Firebase Console > Project settings > Your apps. EXPO_PUBLIC values are bundled into client code and are not secret credentials. Do not put service-account keys or OAuth client secrets in these variables.
 
-| Field | Type | Notes |
-| --- | --- | --- |
-| `recipe_name` | string | Required |
-| `description` | string | Optional |
-| `ingredients` | string array | At least one required by the form; comma-separated input |
-| `favorite` | boolean | Defaults to false; can be toggled in the form or list |
-| `category`, `cuisine`, `difficulty_level` | string | Optional |
-| `preparation_time`, `cooking_time`, `servings` | number | Minutes and serving count; defaults are applied by the form |
-| `created_at`, `updated_at` | Firestore timestamps | Set on the server when a recipe is created/updated |
+For Firebase, database, and rules setup, follow [Firebase setup](docs/FIREBASE_SETUP.md). For commands and verified results, see [Testing](docs/TESTING.md).
 
-## Project layout
+## Routes and source map
 
-```text
-app/
-  index.jsx                         Recipe list, live search, favorite, delete
-  _layout.tsx                       Expo Router stack
-  screens/RecipeFormScreen.jsx      Create/edit recipe form
-  screens/RecipeDetailsScreen.jsx   Recipe detail view
-components/                         Header and recipe list item
-  AppButton.jsx                     Shared accessible button variants
-  AppTextField.jsx                  Shared labeled input and error treatment
-  ScreenContainer.jsx               Responsive centered page frame
-  ScreenState.jsx                   Loading, empty, and error states
-config/firebase.js                  Firebase app and Firestore initialization
-styles/colors.js                    Shared colors, spacing, radii, and type scale
-assets/images/                      Expo app icons and splash assets
-docs/PROJECT.md                     Architecture, setup, and known limitations
-```
+| Route or file | Purpose |
+| --- | --- |
+| / and /welcome | Public landing page and guest entry |
+| /auth | Sign-in, account creation, password reset |
+| /dashboard | Owner-scoped live recipe collection |
+| /profile | Account details, password reset, guest upgrade, sign-out |
+| /screens/RecipeFormScreen | Add and edit recipes |
+| /screens/RecipeDetailsScreen | Recipe detail view |
+| components/AuthProvider.jsx | Firebase auth state, guest sign-in, guest upgrade, web Google popup |
+| config/firebase.js | Firebase app and Firestore initialization |
+| config/auth.js | Web Auth initialization |
+| config/auth.native.js | Native Auth persistence |
+| components/ScreenContainer.jsx | Shared responsive page sizing and gutters |
+| styles/colors.js | Palette, spacing, radii, and type tokens |
+| firestore.rules | Owner-only Firestore access and recipe validation |
 
-## Checks
+More detail is in [Architecture](docs/ARCHITECTURE.md). Phase status is in [PHASES.md](docs/PHASES.md).
 
-```bash
+## Data and security
+
+Recipes are stored in the Firestore recipes collection. Every new record stores the current Firebase UID in ownerId. Dashboard queries filter by that UID, and rules deny other users' reads, updates, and deletes. Recipe schema and migration guidance are in [Firebase setup](docs/FIREBASE_SETUP.md).
+
+Guest data belongs to an anonymous Firebase user. Upgrade it before signing out, clearing app data, or reinstalling; otherwise that identity may not be recoverable. Linking an email that already belongs to another Firebase user does not merge recipes automatically.
+
+## Verification
+
+~~~bash
 npm run lint
 npm run typecheck
 npx expo export --platform web
-```
+npx expo export --platform android
+~~~
 
-These commands check linting, TypeScript project configuration, and whether the web bundle can be produced. They do not replace manual CRUD checks against a configured Firestore project.
+These checks pass in the current workspace. Live Firebase smoke checks also passed for temporary email/password and anonymous accounts, guest upgrade with UID preservation, recipe CRUD, and non-owner denial. Test records and temporary accounts were deleted. Mobile browser widths 340, 360, 390, 700, and 1280 CSS pixels were checked for horizontal overflow.
 
-The web dev server was also launched locally and returned HTTP 200. Firestore CRUD was not exercised against live cloud data.
+There is no automated test suite yet. The owner confirmed web Google sign-in works; physical Android/iOS review and password-reset email delivery remain unverified. The requested personal Firebase account has not been independently verified. No production APK is included. See [TESTING.md](docs/TESTING.md) for exact scope and caveats.
 
-## Current limitations
+## Current project status
 
-- There is no sign-in or per-user recipe ownership; access depends on Firestore rules.
-- Ingredients are entered as comma-separated text, so ingredient names containing commas are not represented cleanly.
-- Automated test scripts and a test suite are not currently included.
-- Android/iOS production builds need the relevant local tooling or an EAS build configuration/account.
-
-For an implementation review and setup notes, see [`docs/PROJECT.md`](docs/PROJECT.md). The original course assignment is in [`ASSIGNMENT.md`](ASSIGNMENT.md).
+Core recipe, auth, profile, responsive UI, and Firebase ownership work is implemented. Firebase Hosting is configured to publish the static web export from dist; no live Hosting deploy has been run from this workspace. The Firebase project is recipe-box-6d72f. The project owner reports the Standard (default) Firestore database is in nam5; the region was not read independently from this workspace. The latest code has not been synced to the [Figma file](https://www.figma.com/design/pHp3popAIBt9xt8O597Ebo), and no GitHub push was made.

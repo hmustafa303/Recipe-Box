@@ -6,17 +6,24 @@ import { MaterialIcons as Icon } from "@expo/vector-icons";
 import AppButton from "../../components/AppButton";
 import ScreenContainer from "../../components/ScreenContainer";
 import ScreenState from "../../components/ScreenState";
+import { useAuth } from "../../components/AuthProvider";
 import { db } from "../../config/firebase";
 import { COLORS, RADII, SPACING, TYPE } from "../../styles/colors";
 
 export default function RecipeDetailsScreen() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const { width } = useWindowDimensions();
   const { recipeId } = useLocalSearchParams();
   const [recipe, setRecipe] = useState(null);
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      router.replace("/auth");
+      return;
+    }
     let active = true;
     const fetchRecipe = async () => {
       if (!recipeId) {
@@ -32,9 +39,9 @@ export default function RecipeDetailsScreen() {
       if (active) setLoadError(true);
     });
     return () => { active = false; };
-  }, [recipeId]);
+  }, [authLoading, recipeId, router, user]);
 
-  if (!recipe && !loadError) {
+  if (authLoading || !user || !recipe && !loadError) {
     return <ScreenContainer><ScreenState kind="loading" title="Loading recipe" message="Getting the details ready." /></ScreenContainer>;
   }
   if (loadError || recipe?.notFound || !recipe?.recipe_name) {

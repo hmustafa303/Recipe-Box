@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: RADII.md,
+    borderRadius: RADII.lg,
   },
   multilineShell: { alignItems: "flex-start", paddingTop: SPACING.md },
   inputError: { borderColor: COLORS.error },
