@@ -29,7 +29,7 @@ Recipe documents contain `recipe_name`, `description`, `ingredients`, `favorite`
 
 The database is Firebase Cloud Firestore, a cloud backend service (BaaS). The app uses the `recipes` collection and Firebase SDK operations `addDoc`, `getDoc`, `updateDoc`, `deleteDoc`, `onSnapshot`, and `serverTimestamp`.
 
-Firebase initialization: [`config/firebase.js`](config/firebase.js)
+Firebase initialization: [`config/firebase.js`](config/firebase.js), configured from local Expo public environment variables documented in [`.env.example`](.env.example).
 
 Firestore security rules are managed in Firebase Console and are not included in this repository. There is no authentication flow, so rules must be reviewed carefully before exposing the project to real users or data.
 

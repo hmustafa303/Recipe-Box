@@ -1,17 +1,27 @@
-import { initializeApp } from "firebase/app";
+import { getApp, getApps, initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBIaJrKa9-2gqlj3CzE4GHwgICSOZgODAw",
-  authDomain: "recipe-box-6d72.firebaseapp.com",
-  projectId: "recipe-box-6d72",
-  storageBucket: "recipe-box-6d72.firebasestorage.app",
-  messagingSenderId: "1091688303902",
-  appId: "1:1091688303902:web:998937b4c8d1393cb3cd0f",
-  measurementId: "G-4PX2TNN47K"
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+  measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
+const requiredConfig = Object.entries(firebaseConfig).filter(([key]) => key !== "measurementId");
+const missingConfig = requiredConfig
+  .filter(([, value]) => !value)
+  .map(([key]) => key);
+
+if (missingConfig.length > 0) {
+  throw new Error(
+    `Missing Firebase configuration: ${missingConfig.join(", ")}. Copy .env.example to .env.local and fill in your Firebase web app settings.`
+  );
+}
+
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export default app;

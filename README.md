@@ -19,6 +19,10 @@ Recipe Box is a cross-platform recipe manager built with React Native and Expo. 
 
 ## Run locally
 
+1. Copy `.env.example` to `.env.local`.
+2. Fill the `EXPO_PUBLIC_FIREBASE_*` entries from Firebase Console → Project settings → General → Your apps → Firebase SDK setup.
+3. Install dependencies and start Expo:
+
 ```bash
 npm install
 npm start
@@ -32,7 +36,7 @@ npm run web
 
 ## Firebase backend
 
-The Firebase web app configuration is in [`config/firebase.js`](config/firebase.js). The client connects directly to the Firestore `recipes` collection. Firestore is the backend service (BaaS); the app currently has no custom API server, authentication flow, or server-side authorization layer in this repository. Configure Firestore security rules in Firebase Console before using real data. Do not treat a Firebase client API key as access control: rules must enforce who can read and write data.
+The Firebase web app configuration is read by [`config/firebase.js`](config/firebase.js) from `EXPO_PUBLIC_FIREBASE_*` environment variables. `.env.local` is ignored by Git; `.env.example` documents the required names. Expo public variables are included in client builds, so they are configuration, not secrets. Firestore security rules must enforce access. The client connects directly to the Firestore `recipes` collection; Firestore is the backend service (BaaS), and this repository has no custom API server, authentication flow, or server-side authorization layer. Configure Firestore security rules before using real data.
 
 Recipe documents use these fields:
 
@@ -65,7 +69,7 @@ docs/PROJECT.md                     Architecture, setup, and known limitations
 
 ```bash
 npm run lint
-npx tsc --noEmit
+npm run typecheck
 npx expo export --platform web
 ```
 
