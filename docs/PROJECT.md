@@ -1,0 +1,69 @@
+# Recipe Box: project review and setup
+
+## What this project is
+
+Recipe Box is an Expo / React Native client application with file-based navigation. The same source can target Android, iOS, and the web. Data access is implemented in the client with the Firebase JavaScript SDK and Cloud Firestore.
+
+**Backend answer:** it is not frontend-only. It has a cloud backend connection through Firebase Firestore, but there is no custom backend server or API in this repository. There is also no authentication implementation. Firestore rules therefore determine whether the current client can read and modify the `recipes` collection.
+
+## Main code paths
+
+| Path | Responsibility |
+| --- | --- |
+| `app/index.jsx` | Subscribes to `recipes` using `onSnapshot`, filters names/ingredients locally, and handles favorite and delete actions |
+| `app/screens/RecipeFormScreen.jsx` | Adds and edits Firestore documents; validates recipe name and ingredients |
+| `app/screens/RecipeDetailsScreen.jsx` | Loads one document and links to the edit form |
+| `config/firebase.js` | Initializes Firebase and exports the Firestore database |
+| `components/` | Shared header and recipe row UI |
+| `styles/colors.js` | Shared color values |
+| `app/_layout.tsx` | Expo Router stack configuration |
+| `app.json`, `eas.json` | Expo app identity, platform settings, and EAS build profiles |
+| `package.json` | Expo commands and runtime/dev dependencies |
+
+## Data and behavior
+
+Collection: `recipes`. A recipe document has `recipe_name` (string), `description` (string), `ingredients` (string array), `favorite` (boolean), `category` (string), `cuisine` (string), `difficulty_level` (string), `preparation_time` (number), `cooking_time` (number), `servings` (number), and `created_at` / `updated_at` (Firestore timestamps written with `serverTimestamp()`).
+
+The home screen listens to the entire collection and filters currently received records on the client by recipe name, description, category, and ingredients. It does not paginate, and the search does not query Firestore. The visible recipe count is the total loaded collection size, rather than the filtered result count. Deletion asks for confirmation on web and native platforms.
+
+## Local setup
+
+1. Install Node.js and npm. This project uses Expo SDK 54; use a supported Node release (Node 20.19+ recommended).
+2. Run `npm install` from the repository root.
+3. In Firebase Console, ensure the configured Firebase project has Firestore enabled. Set Firestore rules for the intended access before using real data. There is no login screen or user-scoped ownership in this code.
+4. Run `npm start` and choose a target from Expo CLI, or run `npm run web` for the web target.
+
+The Firebase web app settings are in `config/firebase.js`. Firebase web API keys identify the client project and do not replace Firestore security rules. A deployed app needs appropriate rules, and user-specific access would require an authentication flow plus rules that check identity.
+
+## Verification commands
+
+```bash
+npm run lint
+npx tsc --noEmit
+npx expo export --platform web
+```
+
+Lint and export rely on Expo CLI. A successful web export proves bundling only; it does not prove that Firestore rules, network access, or add/edit/delete behavior work against the live project. This repository currently has no automated test script or test files. Manual CRUD testing requires a reachable Firestore project with suitable rules.
+
+Latest local verification: lint passed with no warnings, `tsc --noEmit` passed, and web export completed. The Expo web development server also started in offline mode and returned HTTP 200 at `http://localhost:8082`. No documents were created, edited, or deleted during this check, so live Firestore CRUD and its security rules remain unverified.
+
+## Findings addressed during review
+
+- Replaced generic Expo starter README content with project-specific setup and architecture notes.
+- Fixed the recipe detail screen to use Expo Router's local search params hook and link to the actual edit screen with edit mode.
+- Made list ordering support Firestore timestamps and older ISO date strings, and made search tolerate incomplete documents.
+- Added user-facing failure messages for home-screen Firestore reads, deletes, and favorite updates.
+- Enforced the ingredients requirement shown by the form label.
+- Added the favorite switch to the form in the requested field order, search across description/category, and delete confirmation.
+- Changed `created_at` and `updated_at` to server-generated Firestore timestamps.
+- Added cuisine, difficulty, and favorite values to recipe details.
+- Switched Material Icons imports to Expo's supported `@expo/vector-icons` package.
+
+## Remaining gaps
+
+- Add authentication and per-user data ownership if recipes should be private or shared by account.
+- Add a Firestore rules file and a documented deployment path; rules are not part of this repository.
+- Add automated tests for form validation and recipe CRUD behavior.
+- Consider ingredient chips or one ingredient per line instead of comma-separated input.
+- Shared UI/config/style files were moved outside `app/` because Expo Router treats files under that directory as route candidates.
+- There is an unusually named `assets/images/.png` file; verify whether it is intentional or remove it after confirming it is not needed.
