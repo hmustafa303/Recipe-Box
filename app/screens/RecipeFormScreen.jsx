@@ -2,7 +2,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { addDoc, collection, doc, getDoc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,6 +20,8 @@ import ScreenState from "../../components/ScreenState";
 import { useAuth } from "../../components/AuthProvider";
 import { db } from "../../config/firebase";
 import { COLORS, RADII, SPACING, TYPE } from "../../styles/colors";
+import { useNotifications } from "../../components/NotificationProvider";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const EMPTY_FORM = {
   recipe_name: "",
@@ -37,8 +38,10 @@ const EMPTY_FORM = {
 
 export default function RecipeFormScreen() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, openAuth } = useAuth();
+  const { showToast, confirm } = useNotifications();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { mode, recipeId } = useLocalSearchParams();
   const isEditing = mode === "edit";
   const [form, setForm] = useState(EMPTY_FORM);
@@ -51,7 +54,7 @@ export default function RecipeFormScreen() {
     if (authLoading) return;
     if (!user) {
       setLoadingRecipe(false);
-      router.replace("/auth");
+      openAuth("signin");
       return;
     }
     if (!isEditing) {
@@ -102,7 +105,7 @@ export default function RecipeFormScreen() {
       }
     });
     return () => { active = false; };
-  }, [authLoading, isEditing, recipeId, router, user]);
+  }, [authLoading, isEditing, openAuth, recipeId, router, user]);
 
   const handleChange = (key, value) => {
     const nextValue = ["preparation_time", "cooking_time", "servings"].includes(key)
@@ -141,6 +144,7 @@ export default function RecipeFormScreen() {
     if (form.servings && !Number.isSafeInteger(Number(form.servings))) nextErrors.servings = "Enter a valid whole number.";
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
+      showToast("Please complete the required recipe fields.", "warning", "Check recipe details");
       return;
     }
 
@@ -165,19 +169,34 @@ export default function RecipeFormScreen() {
       } else {
         await addDoc(collection(db, "recipes"), { ...payload, ownerId: user.uid, created_at: serverTimestamp() });
       }
+      showToast(isEditing ? "Recipe changes saved." : "Recipe added to your collection.", "success", isEditing ? "Recipe updated" : "Recipe created");
       router.back();
     } catch (error) {
       console.error("Unable to save recipe", error);
-      Alert.alert("Save failed", "Could not save this recipe. Check your connection and try again.");
+      showToast("Could not save this recipe. Check your connection and try again.", "error", "Save failed");
     } finally {
       setSaving(false);
     }
   };
 
-  if (authLoading || !user || loadingRecipe) {
+  if (authLoading || loadingRecipe) {
     return (
       <ScreenContainer>
         <ScreenState kind="loading" title="Loading recipe" message="Getting the recipe ready to edit." />
+      </ScreenContainer>
+    );
+  }
+
+  if (!user) {
+    return (
+      <ScreenContainer>
+        <ScreenState
+          kind="empty"
+          title="Sign in to add recipes"
+          message="Your recipes are linked to your account."
+          actionLabel="Sign in"
+          onAction={() => openAuth("signin")}
+        />
       </ScreenContainer>
     );
   }
@@ -197,10 +216,24 @@ export default function RecipeFormScreen() {
   }
 
   const wide = width >= 720;
+  const closeForm = async () => {
+    const accepted = await confirm({
+      title: isEditing ? "Discard changes?" : "Close recipe form?",
+      message: isEditing ? "Unsaved recipe changes will be lost." : "Any unsaved recipe details will be lost.",
+      confirmLabel: "Yes, close",
+      cancelLabel: "Keep editing",
+      danger: true,
+    });
+    if (accepted) router.back();
+  };
   return (
     <ScreenContainer contentStyle={styles.screenContent}>
-      <KeyboardAvoidingView style={styles.keyboardArea} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView
+        style={styles.keyboardArea}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
+      >
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
           <View style={[styles.formCard, wide && styles.formCardWide]}>
             <View style={styles.formHeader}>
               <View style={styles.headingCopy}>
@@ -208,7 +241,7 @@ export default function RecipeFormScreen() {
                 <Text style={styles.title}>{isEditing ? "Edit recipe" : "Add a recipe"}</Text>
                 <Text style={styles.subtitle}>Save the details so it is easy to make again.</Text>
               </View>
-              <TouchableOpacity onPress={() => router.back()} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close recipe form">
+              <TouchableOpacity onPress={closeForm} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close recipe form">
                 <Icon name="close" size={22} color={COLORS.textPrimary} />
               </TouchableOpacity>
             </View>
@@ -299,7 +332,7 @@ export default function RecipeFormScreen() {
             </View>
 
             <View style={[styles.actions, !wide && styles.actionsStacked]}>
-              <AppButton label="Cancel" variant="outline" onPress={() => router.back()} style={styles.cancelButton} />
+              <AppButton label="Cancel" variant="outline" onPress={closeForm} style={styles.cancelButton} />
               <AppButton label={isEditing ? "Save changes" : "Save recipe"} icon="check" onPress={handleSave} loading={saving} style={styles.saveButton} />
             </View>
           </View>

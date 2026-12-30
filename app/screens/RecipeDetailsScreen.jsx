@@ -9,10 +9,12 @@ import ScreenState from "../../components/ScreenState";
 import { useAuth } from "../../components/AuthProvider";
 import { db } from "../../config/firebase";
 import { COLORS, RADII, SPACING, TYPE } from "../../styles/colors";
+import { useNotifications } from "../../components/NotificationProvider";
 
 export default function RecipeDetailsScreen() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, openAuth } = useAuth();
+  const { showToast } = useNotifications();
   const { width } = useWindowDimensions();
   const { recipeId } = useLocalSearchParams();
   const [recipe, setRecipe] = useState(null);
@@ -21,7 +23,7 @@ export default function RecipeDetailsScreen() {
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
-      router.replace("/auth");
+      openAuth("signin");
       return;
     }
     let active = true;
@@ -36,12 +38,31 @@ export default function RecipeDetailsScreen() {
 
     fetchRecipe().catch((error) => {
       console.error("Unable to load recipe", error);
-      if (active) setLoadError(true);
+      if (active) {
+        setLoadError(true);
+        showToast("Could not load this recipe.", "error", "Recipe unavailable");
+      }
     });
     return () => { active = false; };
-  }, [authLoading, recipeId, router, user]);
+  }, [authLoading, openAuth, recipeId, router, showToast, user]);
 
-  if (authLoading || !user || !recipe && !loadError) {
+  if (authLoading) {
+    return <ScreenContainer><ScreenState kind="loading" title="Loading recipe" message="Getting the details ready." /></ScreenContainer>;
+  }
+  if (!user) {
+    return (
+      <ScreenContainer>
+        <ScreenState
+          kind="empty"
+          title="Sign in to view this recipe"
+          message="Recipe details are private to the account that owns them."
+          actionLabel="Sign in"
+          onAction={() => openAuth("signin")}
+        />
+      </ScreenContainer>
+    );
+  }
+  if (!recipe && !loadError) {
     return <ScreenContainer><ScreenState kind="loading" title="Loading recipe" message="Getting the details ready." /></ScreenContainer>;
   }
   if (loadError || recipe?.notFound || !recipe?.recipe_name) {

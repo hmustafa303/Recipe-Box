@@ -1,12 +1,14 @@
 import { createUserWithEmailAndPassword, EmailAuthProvider, GoogleAuthProvider, linkWithCredential, linkWithPopup, onAuthStateChanged, sendPasswordResetEmail, signInAnonymously, signInWithEmailAndPassword, signInWithPopup, signOut as firebaseSignOut } from "firebase/auth";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { auth } from "../config/auth";
+import AuthModal from "./AuthModal";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [authModal, setAuthModal] = useState(null);
 
   useEffect(() => onAuthStateChanged(auth, (nextUser) => {
     setUser(nextUser);
@@ -33,9 +35,26 @@ export function AuthProvider({ children }) {
     upgradeGuest: (email, password) => linkWithCredential(auth.currentUser, EmailAuthProvider.credential(email.trim(), password)),
     signOut: () => firebaseSignOut(auth),
     resetPassword: (email) => sendPasswordResetEmail(auth, email.trim()),
+    openAuth: (mode = "signin") => setAuthModal({ mode }),
+    closeAuth: () => setAuthModal(null),
   }), [loading, user]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      <AuthModal
+        visible={Boolean(authModal)}
+        mode={authModal?.mode || "signin"}
+        user={user}
+        onClose={() => setAuthModal(null)}
+        signIn={value.signIn}
+        signUp={value.signUp}
+        signInGoogle={value.signInGoogle}
+        upgradeGuest={value.upgradeGuest}
+        resetPassword={value.resetPassword}
+      />
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

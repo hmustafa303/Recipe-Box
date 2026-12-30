@@ -1,27 +1,39 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialIcons as Icon } from "@expo/vector-icons";
 import AppButton from "../components/AppButton";
 import ScreenContainer from "../components/ScreenContainer";
 import ScreenState from "../components/ScreenState";
 import { useAuth } from "../components/AuthProvider";
 import { COLORS, RADII, SPACING } from "../styles/colors";
+import { useNotifications } from "../components/NotificationProvider";
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, loading, signOut, resetPassword } = useAuth();
+  const { user, loading, signOut, resetPassword, openAuth } = useAuth();
+  const { showToast, confirm } = useNotifications();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/auth");
-  }, [loading, router, user]);
+    if (!loading && !user) openAuth("signin");
+  }, [loading, openAuth, router, user]);
 
   if (loading) return <ScreenContainer><ScreenState kind="loading" title="Opening your profile" message="Checking your account details." /></ScreenContainer>;
   if (!user) {
-    return <ScreenContainer><ScreenState kind="loading" title="Opening sign in" message="Your account is not signed in." /></ScreenContainer>;
+    return (
+      <ScreenContainer>
+        <ScreenState
+          kind="empty"
+          title="Sign in to open your profile"
+          message="Your account details will stay private to you."
+          actionLabel="Sign in"
+          onAction={() => openAuth("signin")}
+        />
+      </ScreenContainer>
+    );
   }
 
   const guest = user.isAnonymous;
@@ -35,28 +47,30 @@ export default function ProfileScreen() {
     setError("");
     try {
       await signOut();
+      showToast("Signed out successfully.", "success", "Goodbye");
       router.replace("/welcome");
     } catch (signOutError) {
       console.error("Unable to sign out", signOutError);
       setError("Sign out did not finish. Check your connection and try again.");
+      showToast("Sign out did not finish.", "error", "Sign-out failed");
     } finally {
       setBusy(false);
     }
   };
 
-  const confirmSignOut = () => {
+  const confirmSignOut = async () => {
     const title = guest ? "End this guest session?" : "Sign out of Recipe Box?";
     const message = guest
       ? "These recipes belong to this temporary guest account. Create an account first if you want to keep them."
       : "You can sign in again any time to open your recipes.";
-    if (Platform.OS === "web") {
-      if (globalThis.confirm(`${title}\n\n${message}`)) performSignOut();
-      return;
-    }
-    Alert.alert(title, message, [
-      { text: "Stay signed in", style: "cancel" },
-      { text: guest ? "End guest session" : "Sign out", style: "destructive", onPress: performSignOut },
-    ]);
+    const accepted = await confirm({
+      title,
+      message,
+      confirmLabel: guest ? "Yes, end session" : "Yes, sign out",
+      cancelLabel: "Stay",
+      danger: true,
+    });
+    if (accepted) await performSignOut();
   };
 
   const handlePasswordReset = async () => {
@@ -67,9 +81,11 @@ export default function ProfileScreen() {
     try {
       await resetPassword(user.email);
       setNotice(`Password reset link requested for ${user.email}. Check your inbox and spam folder.`);
+      showToast("Password reset instructions sent.", "success", "Reset email");
     } catch (resetError) {
       console.error("Unable to request password reset", resetError);
       setError("Could not request a password reset. Please try again.");
+      showToast("Could not request a password reset.", "error", "Reset failed");
     } finally {
       setBusy(false);
     }
@@ -102,7 +118,7 @@ export default function ProfileScreen() {
         {!guest && user.email ? <InfoRow icon={user.emailVerified ? "mark-email-read" : "mail-outline"} label="Email status" value={user.emailVerified ? "Verified" : "Not verified"} /> : null}
       </View>
 
-      {guest ? <Pressable onPress={() => router.push("/auth?mode=signup")} style={({ pressed }) => [styles.keepCard, pressed && styles.keepCardPressed]} accessibilityRole="button" accessibilityLabel="Create an account and keep guest recipes">
+      {guest ? <Pressable onPress={() => openAuth("signup")} style={({ pressed }) => [styles.keepCard, pressed && styles.keepCardPressed]} accessibilityRole="button" accessibilityLabel="Create an account and keep guest recipes">
         <View style={styles.keepIcon}><Icon name="favorite" size={20} color={COLORS.primary} /></View>
         <View style={styles.keepCopy}><Text style={styles.keepTitle}>Keep your recipes</Text><Text style={styles.keepBody}>Create an account and link this guest collection to your sign-in.</Text></View>
         <Icon name="arrow-forward" size={18} color={COLORS.primary} />
@@ -112,7 +128,11 @@ export default function ProfileScreen() {
       <View style={styles.actionsCard}>
         {canResetPassword ? <SettingsAction icon="lock-reset" title="Reset password" subtitle="Send a password reset link to your email" onPress={handlePasswordReset} disabled={busy} /> : null}
         {canResetPassword ? <View style={styles.actionDivider} /> : null}
-        <SettingsAction icon="help-outline" title="About your account" subtitle={guest ? "Guest recipes may be lost if this session ends" : "Your recipes are private to your signed-in account"} onPress={() => setNotice(guest ? "Guest recipes are tied to this temporary session. Use Keep your recipes above before signing out." : "Recipe access is protected by your Firebase account and owner-only Firestore rules.")} />
+        <SettingsAction icon="help-outline" title="About your account" subtitle={guest ? "Guest recipes may be lost if this session ends" : "Your recipes are private to your signed-in account"} onPress={() => {
+          const message = guest ? "Guest recipes are tied to this temporary session. Use Keep your recipes above before signing out." : "Recipe access is protected by your Firebase account and owner-only Firestore rules.";
+          setNotice(message);
+          showToast(message, "info", "Account information");
+        }} />
       </View>
 
       {notice ? <View style={styles.noticeBox} accessibilityRole="status"><Icon name="info-outline" size={17} color={COLORS.secondary} /><Text style={styles.noticeText}>{notice}</Text></View> : null}

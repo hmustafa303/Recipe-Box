@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialIcons as Icon } from "@expo/vector-icons";
 import { COLORS, RADII, SPACING } from "../styles/colors";
 
@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
   multilineShell: { alignItems: "flex-start", paddingTop: SPACING.md },
   inputError: { borderColor: COLORS.error },
   icon: { marginRight: SPACING.sm },
-  input: { flex: 1, minWidth: 0, paddingVertical: SPACING.md, color: COLORS.textPrimary, fontSize: 15, outlineStyle: "none" },
+  input: { flex: 1, minWidth: 0, paddingVertical: SPACING.md, color: COLORS.textPrimary, fontSize: Platform.OS === "ios" ? 16 : 15, outlineStyle: "none" },
   multilineInput: { minHeight: 96, paddingTop: 0 },
   error: { color: COLORS.error, fontSize: 12 },
 });
